@@ -15,7 +15,10 @@ struct AddSetAsideIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         var state = LedgerStore.load()
-        state.deposits.append(Deposit(amount: amount, date: .now, note: note))
+        // Uses the card, account and pocket of your most recent set-aside.
+        state.deposits.append(Deposit(amount: amount, date: .now, note: note,
+                                      cardID: state.lastUsedCardID, accountID: state.lastUsedAccountID,
+                                      pocketID: state.lastUsedPocketID))
         state.deposits.sort { $0.date > $1.date }
         LedgerStore.save(state)
         let s = LedgerMath.summary(state)

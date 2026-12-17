@@ -6,7 +6,7 @@ import AppIntents
 
 /// A choice in Edit Widget: everything combined, one card, or one savings account.
 struct LedgerScopeEntity: AppEntity {
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Card or account"
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Card, account or pocket"
     static let defaultQuery = LedgerScopeQuery()
 
     let id: String
@@ -25,6 +25,7 @@ struct LedgerScopeEntity: AppEntity {
         return [all]
             + state.cards.map { LedgerScopeEntity(id: LedgerScope.card($0.id).id, name: $0.name, symbol: $0.symbol) }
             + state.accounts.map { LedgerScopeEntity(id: LedgerScope.account($0.id).id, name: $0.name, symbol: $0.symbol) }
+            + state.pockets.map { LedgerScopeEntity(id: LedgerScope.pocket($0.id).id, name: "\($0.name) pocket", symbol: $0.symbol) }
     }
 }
 
@@ -42,7 +43,7 @@ struct LedgerScopeQuery: EntityQuery {
 
 struct LedgerWidgetIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "The Ledger"
-    static let description = IntentDescription("Show everything combined, or one card or savings account.")
+    static let description = IntentDescription("Show everything combined, or one card, savings account or budget pocket.")
 
     @Parameter(title: "Show")
     var scope: LedgerScopeEntity?
@@ -107,7 +108,7 @@ struct LedgerWidgetView: View {
             LedgerCard(s: entry.summary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .containerBackground(for: .widget) { LedgerBackground() }
+        .containerBackground(for: .widget) { LedgerBackground(tint: entry.summary.tint) }
     }
 }
 
@@ -118,7 +119,7 @@ struct LedgerWidget: Widget {
             LedgerWidgetView(entry: entry)
         }
         .configurationDisplayName("The Ledger")
-        .description("Cashback and interest saved, and what's left to spend this month. Long-press → Edit Widget to show one card or account.")
+        .description("Cashback and interest saved, and what's left to spend this month. Long-press → Edit Widget to show one card, account or pocket.")
         .supportedFamilies([.systemMedium])
         .contentMarginsDisabled()
     }

@@ -9,6 +9,35 @@ enum AppGroup {
     static var defaults: UserDefaults { UserDefaults(suiteName: id) ?? .standard }
 }
 
+// MARK: - Theme colours
+
+/// Colours you can give a card or account. All are dark enough for the ivory text and gold
+/// rules on the widget. The SwiftUI colours live in LedgerTheme.swift.
+enum LedgerColor: String, Codable, CaseIterable, Identifiable, Hashable {
+    // Ordered by hue for the swatch picker. Raw values are what's saved, so order can change freely.
+    case navy, sapphire, slate, teal, green, emerald, olive, ochre, tobacco, terracotta, claret, plum, charcoal
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .navy: "Navy"
+        case .green: "Racing green"
+        case .claret: "Claret"
+        case .charcoal: "Charcoal"
+        case .tobacco: "Tobacco"
+        case .sapphire: "Sapphire"
+        case .slate: "Slate"
+        case .teal: "Teal"
+        case .emerald: "Emerald"
+        case .olive: "Olive"
+        case .ochre: "Ochre"
+        case .terracotta: "Terracotta"
+        case .plum: "Plum"
+        }
+    }
+}
+
 // MARK: - Cards
 
 /// A credit card you spend on. Its cashback is earned on the set-asides logged against it.
@@ -16,6 +45,8 @@ struct Card: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
     var symbol: String = "creditcard.fill"
+    /// Theme colour; nil (older data) shows as navy.
+    var color: LedgerColor?
     /// Cashback on the statement value. 1% = 0.01.
     var cashbackRate: Double
     /// Most cashback paid per statement, in RM. 0 means no cap.
@@ -23,8 +54,12 @@ struct Card: Codable, Identifiable, Hashable {
     /// When this card's statement must be paid.
     var dueDate: Date
 
-    static let symbols = ["creditcard.fill", "creditcard.circle.fill", "wallet.pass.fill", "giftcard.fill",
-                          "star.circle.fill", "crown.fill", "soccerball", "airplane", "cart.fill", "fork.knife"]
+    static let symbols = ["creditcard.fill", "creditcard.circle.fill", "creditcard.and.123", "wallet.pass.fill",
+                          "wallet.bifold.fill", "giftcard.fill", "banknote.fill", "star.circle.fill", "crown.fill",
+                          "trophy.fill", "soccerball", "basketball.fill", "tennisball.fill", "football.fill",
+                          "airplane", "car.fill", "cart.fill", "bag.fill", "fork.knife", "cup.and.saucer.fill",
+                          "gamecontroller.fill", "music.note", "film.fill", "heart.fill", "flame.fill", "bolt.fill",
+                          "sparkles", "moon.stars.fill", "sun.max.fill", "globe.asia.australia.fill"]
 
     /// Cashback on `spent`, respecting the cap.
     func cashback(on spent: Double) -> Double {
@@ -94,11 +129,17 @@ struct SavingsAccount: Codable, Identifiable, Hashable {
     var preset: BankPreset
     var name: String
     var symbol: String
+    /// Theme colour; nil (older data) shows as navy.
+    var color: LedgerColor?
     var tiers: [RateTier]
     var creditRule: CreditRule
 
-    static let symbols = ["building.columns.fill", "banknote.fill", "bag.fill", "dollarsign.circle.fill",
-                          "chart.line.uptrend.xyaxis", "leaf.fill", "bolt.fill", "sparkles", "lock.fill", "shield.fill"]
+    static let symbols = ["building.columns.fill", "building.2.fill", "banknote.fill", "dollarsign.circle.fill",
+                          "chart.line.uptrend.xyaxis", "chart.bar.fill", "chart.pie.fill", "percent", "bag.fill",
+                          "leaf.fill", "bolt.fill", "sparkles", "lock.fill", "lock.shield.fill", "shield.fill",
+                          "star.circle.fill", "crown.fill", "diamond.fill", "seal.fill", "drop.fill", "flame.fill",
+                          "moon.fill", "sun.max.fill", "globe.asia.australia.fill", "atom", "gearshape.fill",
+                          "arrow.triangle.2.circlepath", "hourglass", "clock.fill", "gift.fill"]
 
     /// Interest for a whole year on `balance`, summed across the rate tiers.
     func yearlyInterest(on balance: Double) -> Double {
@@ -129,6 +170,53 @@ struct Deposit: Codable, Identifiable, Hashable {
     var cardID: UUID?
     /// Savings account the money went into (sets the interest).
     var accountID: UUID?
+    /// Budget pocket the spending counts against. nil = unsorted.
+    var pocketID: UUID?
+    /// Set when the card's statement was paid. Paid set-asides still count toward the month's
+    /// spending and pockets, but no longer toward cashback/interest, and are hidden from the list.
+    var paidOn: Date?
+
+    var isPaid: Bool { paidOn != nil }
+}
+
+// MARK: - Pockets
+
+/// A slice of the monthly budget, e.g. Food, Needs, Wants.
+struct Pocket: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var name: String
+    var symbol: String = "tray.fill"
+    var color: LedgerColor? = .navy
+    /// Budget for each calendar month, in RM.
+    var monthlyBudget: Double
+    /// If true, unspent money (or overspending) carries into the next month.
+    var rollsOver: Bool = false
+    /// Roll-over is counted from the start of this date's month.
+    var startDate: Date = .now
+
+    static let symbols = ["fork.knife", "cup.and.saucer.fill", "takeoutbag.and.cup.and.straw.fill", "cart.fill",
+                          "basket.fill", "house.fill", "lightbulb.fill", "bolt.house.fill", "wifi", "phone.fill",
+                          "car.fill", "fuelpump.fill", "bus.fill", "tram.fill", "bicycle", "airplane",
+                          "beach.umbrella.fill", "tent.fill", "mountain.2.fill", "heart.fill", "cross.case.fill",
+                          "pills.fill", "dumbbell.fill", "figure.run", "tshirt.fill", "bag.fill", "gift.fill",
+                          "party.popper.fill", "birthday.cake.fill", "gamecontroller.fill", "popcorn.fill",
+                          "film.fill", "music.note", "book.fill", "graduationcap.fill", "pawprint.fill",
+                          "leaf.fill", "sparkles", "tray.fill", "banknote.fill"]
+}
+
+/// One pocket's position for a month.
+struct PocketLine: Hashable, Identifiable {
+    var id: UUID
+    var name: String
+    var symbol: String
+    var color: LedgerColor?
+    /// This month's budget plus anything rolled over (can be less than the budget after overspending).
+    var available: Double
+    var carriedOver: Double
+    var spent: Double
+
+    var left: Double { available - spent }
+    var used: Double { available > 0 ? min(max(spent / available, 0), 1) : (spent > 0 ? 1 : 0) }
 }
 
 /// A statement you have paid off. Kept so lifetime savings survive a reset.
@@ -144,30 +232,75 @@ struct ClosedCycle: Codable, Identifiable, Hashable {
 }
 
 struct LedgerSettings: Codable, Hashable {
-    /// What you allow yourself to spend in a calendar month, across all cards.
+    /// The single monthly budget from before pockets. Only used to create the first pocket;
+    /// the budget is now the sum of the pockets.
     var monthlyBudget: Double = 3_000
     /// Letters shown in the crest on the widget.
     var monogram: String = "R"
+    /// Animated SF Symbols in the app (always off when iOS Reduce Motion is on).
+    var animateSymbols: Bool = true
+}
+
+extension LedgerSettings {
+    /// Tolerant decoding, so adding a setting never makes older saved data unreadable.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        monthlyBudget = try c.decodeIfPresent(Double.self, forKey: .monthlyBudget) ?? 3_000
+        monogram = try c.decodeIfPresent(String.self, forKey: .monogram) ?? "R"
+        animateSymbols = try c.decodeIfPresent(Bool.self, forKey: .animateSymbols) ?? true
+    }
 }
 
 struct LedgerState: Codable, Hashable {
     var cards: [Card] = []
     var accounts: [SavingsAccount] = []
+    var pockets: [Pocket] = []
+    /// Every set-aside, including paid ones (which stay for the monthly budget).
     var deposits: [Deposit] = []
     var history: [ClosedCycle] = []
     var settings = LedgerSettings()
 
     var lifetimeSaved: Double { history.reduce(0) { $0 + $1.saved } }
 
+    /// Set-asides whose statement isn't paid yet: these earn cashback and interest.
+    var activeDeposits: [Deposit] { deposits.filter { !$0.isPaid } }
+
     func card(_ id: UUID?) -> Card? { cards.first { $0.id == id } }
     func account(_ id: UUID?) -> SavingsAccount? { accounts.first { $0.id == id } }
+    func pocket(_ id: UUID?) -> Pocket? { pockets.first { $0.id == id } }
 
-    /// The card and account used most recently, as defaults for the next set-aside.
-    var lastUsedCardID: UUID? {
-        deposits.max { $0.date < $1.date }?.cardID.flatMap { card($0)?.id } ?? cards.first?.id
+    /// The card, account and pocket used most recently, as defaults for the next set-aside.
+    private var latest: Deposit? { deposits.max { $0.date < $1.date } }
+    var lastUsedCardID: UUID? { latest?.cardID.flatMap { card($0)?.id } ?? cards.first?.id }
+    var lastUsedAccountID: UUID? { latest?.accountID.flatMap { account($0)?.id } ?? accounts.first?.id }
+    var lastUsedPocketID: UUID? { latest?.pocketID.flatMap { pocket($0)?.id } ?? pockets.first?.id }
+
+    /// Puts the old single monthly budget into one "General" pocket and files every set-aside in it.
+    mutating func addStarterPocket() {
+        let start = deposits.map(\.date).min() ?? .now
+        let general = Pocket(name: "General", symbol: "tray.fill", color: .navy,
+                             monthlyBudget: settings.monthlyBudget, startDate: start)
+        pockets = [general]
+        for i in deposits.indices where deposits[i].pocketID == nil { deposits[i].pocketID = general.id }
     }
-    var lastUsedAccountID: UUID? {
-        deposits.max { $0.date < $1.date }?.accountID.flatMap { account($0)?.id } ?? accounts.first?.id
+}
+
+extension LedgerState {
+    /// Tolerant decoding: any field missing from older saved data gets its default instead of
+    /// failing (which would otherwise lose everything). Saved data from before pockets gets a
+    /// starter "General" pocket.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        cards = try c.decodeIfPresent([Card].self, forKey: .cards) ?? []
+        accounts = try c.decodeIfPresent([SavingsAccount].self, forKey: .accounts) ?? []
+        deposits = try c.decodeIfPresent([Deposit].self, forKey: .deposits) ?? []
+        history = try c.decodeIfPresent([ClosedCycle].self, forKey: .history) ?? []
+        settings = try c.decodeIfPresent(LedgerSettings.self, forKey: .settings) ?? LedgerSettings()
+        if let saved = try c.decodeIfPresent([Pocket].self, forKey: .pockets) {
+            pockets = saved
+        } else {
+            addStarterPocket()
+        }
     }
 }
 
@@ -182,11 +315,19 @@ enum LedgerStore {
         let defaults = AppGroup.defaults
         if let data = defaults.data(forKey: key),
            let state = try? JSONDecoder().decode(LedgerState.self, from: data) {
+            // If this load just created the starter pocket, save it so its id stays the same
+            // for the app and the widget.
+            if (try? JSONDecoder().decode(PocketsProbe.self, from: data))?.pockets == nil {
+                if let encoded = try? JSONEncoder().encode(state) { defaults.set(encoded, forKey: key) }
+            }
             return state
         }
         if let data = defaults.data(forKey: legacyKey),
            let old = try? JSONDecoder().decode(LegacyStateV1.self, from: data) {
-            return old.migrated()
+            // Save straight away so the new card/account ids stay the same for the app and widget.
+            let state = old.migrated()
+            if let encoded = try? JSONEncoder().encode(state) { defaults.set(encoded, forKey: key) }
+            return state
         }
         return LedgerState()
     }
@@ -197,6 +338,11 @@ enum LedgerStore {
         }
         WidgetCenter.shared.reloadAllTimelines()
     }
+}
+
+/// Only checks whether saved data already has pockets.
+private struct PocketsProbe: Decodable {
+    var pockets: [Pocket]?
 }
 
 /// The original single-card, single-account format.
@@ -239,6 +385,7 @@ private struct LegacyStateV1: Decodable {
             return c
         }
         state.settings = LedgerSettings(monthlyBudget: settings.monthlyBudget, monogram: settings.monogram)
+        state.addStarterPocket()
         return state
     }
 }
@@ -250,21 +397,25 @@ enum LedgerScope: Hashable, Sendable {
     case all
     case card(UUID)
     case account(UUID)
+    case pocket(UUID)
 
     var id: String {
         switch self {
         case .all: "all"
         case .card(let id): "card:\(id.uuidString)"
         case .account(let id): "account:\(id.uuidString)"
+        case .pocket(let id): "pocket:\(id.uuidString)"
         }
     }
 
     init(id: String) {
         let parts = id.split(separator: ":", maxSplits: 1).map(String.init)
-        if parts.count == 2, let uuid = UUID(uuidString: parts[1]) {
-            self = parts[0] == "card" ? .card(uuid) : .account(uuid)
-        } else {
-            self = .all
+        guard parts.count == 2, let uuid = UUID(uuidString: parts[1]) else { self = .all; return }
+        switch parts[0] {
+        case "card": self = .card(uuid)
+        case "account": self = .account(uuid)
+        case "pocket": self = .pocket(uuid)
+        default: self = .all
         }
     }
 }
@@ -274,6 +425,7 @@ enum LedgerScope: Hashable, Sendable {
 struct LedgerSummary: Hashable {
     var title: String             // "The Ledger", or the card/account name
     var symbol: String?           // SF Symbol of a single card/account; nil shows the crest
+    var tint: LedgerColor? = nil  // theme colour of a single card/account; nil = navy
     var parkedLabel: String       // e.g. "Parked in Shopee Money+"
     var parked: Double            // total set aside this cycle
     var cashback: Double          // card cashback on that amount
@@ -282,9 +434,10 @@ struct LedgerSummary: Hashable {
     var dueDate: Date
     var daysToDue: Int
 
-    var monthBudget: Double
+    var monthBudget: Double       // available this month: pocket budgets plus any roll-over
     var monthSpent: Double
     var daysLeftInMonth: Int
+    var pockets: [PocketLine] = [] // per-pocket bars (empty when showing a single pocket)
 
     var lifetimeSaved: Double
     var monogram: String
@@ -302,6 +455,11 @@ struct LedgerSummary: Hashable {
         parked: 938.48, cashback: 9.38, interestToDate: 0.64, interestByDue: 3.73,
         dueDate: Calendar.current.date(byAdding: .day, value: 14, to: .now) ?? .now, daysToDue: 14,
         monthBudget: 3_000, monthSpent: 938.48, daysLeftInMonth: 16,
+        pockets: [
+            PocketLine(id: UUID(), name: "Food", symbol: "fork.knife", color: .green, available: 800, carriedOver: 0, spent: 420),
+            PocketLine(id: UUID(), name: "Needs", symbol: "house.fill", color: .navy, available: 1_500, carriedOver: 0, spent: 380),
+            PocketLine(id: UUID(), name: "Wants", symbol: "bag.fill", color: .claret, available: 700, carriedOver: 0, spent: 138.48),
+        ],
         lifetimeSaved: 42.74, monogram: "R")
 }
 
@@ -309,11 +467,14 @@ enum LedgerMath {
     static func summary(_ s: LedgerState, scope: LedgerScope = .all, now: Date = .now) -> LedgerSummary {
         let cal = Calendar.current
 
-        let inScope: [Deposit] = s.deposits.filter {
+        // Savings only come from set-asides whose statement isn't paid yet.
+        let active = s.activeDeposits
+        let inScope: [Deposit] = active.filter {
             switch scope {
             case .all: true
             case .card(let id): $0.cardID == id
             case .account(let id): $0.accountID == id
+            case .pocket(let id): $0.pocketID == id
             }
         }
         let parked = inScope.reduce(0) { $0 + $1.amount }
@@ -321,7 +482,7 @@ enum LedgerMath {
         // Cashback: each card's capped cashback, pro-rated to the part of its spending in scope.
         var cashback = 0.0
         for card in s.cards {
-            let cardTotal = s.deposits.filter { $0.cardID == card.id }.reduce(0) { $0 + $1.amount }
+            let cardTotal = active.filter { $0.cardID == card.id }.reduce(0) { $0 + $1.amount }
             let scoped = inScope.filter { $0.cardID == card.id }.reduce(0) { $0 + $1.amount }
             if cardTotal > 0 { cashback += card.cashback(on: cardTotal) * scoped / cardTotal }
         }
@@ -332,7 +493,7 @@ enum LedgerMath {
         func scopedInterest(until end: Date, for ids: Set<UUID>) -> Double {
             var total = 0.0
             for account in s.accounts {
-                let shares = interestShares(s.deposits.filter { $0.accountID == account.id }, account: account, until: end)
+                let shares = interestShares(active.filter { $0.accountID == account.id }, account: account, until: end)
                 total += shares.filter { ids.contains($0.key) }.reduce(0) { $0 + $1.value }
             }
             return total
@@ -354,7 +515,7 @@ enum LedgerMath {
         let relevantCards: [Card] = {
             switch scope {
             case .card(let id): return s.cards.filter { $0.id == id }
-            case .all, .account:
+            case .all, .account, .pocket:
                 let used = s.cards.filter { c in inScope.contains { $0.cardID == c.id } }
                 return used.isEmpty ? s.cards : used
             }
@@ -363,16 +524,29 @@ enum LedgerMath {
         let today = cal.startOfDay(for: now)
         let daysToDue = max(cal.dateComponents([.day], from: today, to: cal.startOfDay(for: dueDate)).day ?? 0, 0)
 
-        // The budget is one monthly figure across all cards.
+        // Budget: the sum of the pockets. Spending counts every set-aside this month, paid or not.
         let month = cal.dateInterval(of: .month, for: now)
-        let monthSpent = s.deposits
-            .filter { month?.contains($0.date) ?? false }
-            .reduce(0) { $0 + $1.amount }
+        let lines = s.pockets.map { pocketLine($0, deposits: s.deposits, now: now) }
+        let monthBudget: Double, monthSpent: Double, pocketBars: [PocketLine]
+        if case .pocket(let id) = scope {
+            let line = lines.first { $0.id == id }
+            monthBudget = line?.available ?? 0
+            monthSpent = line?.spent ?? 0
+            pocketBars = []
+        } else {
+            monthBudget = lines.reduce(0) { $0 + $1.available }
+            // Includes unsorted set-asides (no pocket), so nothing escapes the total.
+            monthSpent = s.deposits
+                .filter { month?.contains($0.date) ?? false }
+                .reduce(0) { $0 + $1.amount }
+            pocketBars = lines
+        }
         let monthEnd = month?.end ?? now
         // Count today as a day you can still spend.
         let daysLeft = max(cal.dateComponents([.day], from: today, to: monthEnd).day ?? 0, 1)
 
         let title: String, symbol: String?, parkedLabel: String, lifetime: Double
+        var tint: LedgerColor?
         switch scope {
         case .all:
             title = "The Ledger"
@@ -382,22 +556,56 @@ enum LedgerMath {
         case .card(let id):
             title = s.card(id)?.name ?? "Card"
             symbol = s.card(id)?.symbol ?? "creditcard.fill"
+            tint = s.card(id)?.color
             parkedLabel = "Set aside"
             lifetime = s.history.filter { $0.cardID == id }.reduce(0) { $0 + $1.saved }
         case .account(let id):
             title = s.account(id)?.name ?? "Account"
             symbol = s.account(id)?.symbol ?? "building.columns.fill"
+            tint = s.account(id)?.color
             parkedLabel = "Parked here"
+            lifetime = s.lifetimeSaved
+        case .pocket(let id):
+            title = s.pocket(id)?.name ?? "Pocket"
+            symbol = s.pocket(id)?.symbol ?? "tray.fill"
+            tint = s.pocket(id)?.color
+            parkedLabel = "Set aside"
             lifetime = s.lifetimeSaved
         }
 
         return LedgerSummary(
-            title: title, symbol: symbol, parkedLabel: parkedLabel,
+            title: title, symbol: symbol, tint: tint, parkedLabel: parkedLabel,
             parked: parked, cashback: cashback,
             interestToDate: toDate, interestByDue: byDue,
             dueDate: dueDate, daysToDue: daysToDue,
-            monthBudget: s.settings.monthlyBudget, monthSpent: monthSpent, daysLeftInMonth: daysLeft,
+            monthBudget: monthBudget, monthSpent: monthSpent, daysLeftInMonth: daysLeft,
+            pockets: pocketBars,
             lifetimeSaved: lifetime, monogram: s.settings.monogram)
+    }
+
+    /// A pocket's budget, roll-over and spending for the month containing `now`.
+    /// Roll-over pockets carry every earlier month's (budget − spent) forward from their start month,
+    /// so overspending carries over as a deficit too.
+    static func pocketLine(_ p: Pocket, deposits: [Deposit], now: Date) -> PocketLine {
+        let cal = Calendar.current
+        let mine = deposits.filter { $0.pocketID == p.id }
+        func spent(in interval: DateInterval) -> Double {
+            mine.filter { interval.contains($0.date) }.reduce(0) { $0 + $1.amount }
+        }
+        guard let month = cal.dateInterval(of: .month, for: now) else {
+            return PocketLine(id: p.id, name: p.name, symbol: p.symbol, color: p.color,
+                              available: p.monthlyBudget, carriedOver: 0, spent: 0)
+        }
+        var carry = 0.0
+        if p.rollsOver, var m = cal.dateInterval(of: .month, for: p.startDate) {
+            while m.start < month.start {
+                carry += p.monthlyBudget - spent(in: m)
+                guard let next = cal.dateInterval(of: .month, for: m.end) else { break }
+                m = next
+            }
+        }
+        return PocketLine(id: p.id, name: p.name, symbol: p.symbol, color: p.color,
+                          available: p.monthlyBudget + carry, carriedOver: carry, spent: spent(in: month))
     }
 
     /// Interest credited to one account up to `end`, split across its set-asides in
@@ -438,8 +646,8 @@ enum LedgerMath {
         return shares
     }
 
-    /// "Statement paid" for one card: bank its savings into history, clear its set-asides,
-    /// and move its due date on a month.
+    /// "Statement paid" for one card: bank its savings into history, mark its set-asides as paid
+    /// (they stay in the month's budget but stop earning), and move its due date on a month.
     static func closeStatement(_ s: inout LedgerState, cardID: UUID, now: Date = .now) {
         guard let i = s.cards.firstIndex(where: { $0.id == cardID }) else { return }
         let sum = summary(s, scope: .card(cardID), now: now)
@@ -448,7 +656,9 @@ enum LedgerMath {
                                          interest: sum.interestToDate, cardID: cardID,
                                          cardName: s.cards[i].name), at: 0)
         }
-        s.deposits.removeAll { $0.cardID == cardID }
+        for j in s.deposits.indices where s.deposits[j].cardID == cardID && !s.deposits[j].isPaid {
+            s.deposits[j].paidOn = now
+        }
         s.cards[i].dueDate = Calendar.current.date(byAdding: .month, value: 1, to: s.cards[i].dueDate) ?? now
     }
 }
